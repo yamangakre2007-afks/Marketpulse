@@ -1,3 +1,7 @@
+import { AuthProvider } from "./context/AuthContext";
+
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+
 import {
   StrictMode,
   Suspense,
@@ -33,7 +37,11 @@ createRoot(document.getElementById("root")).render(
 
           <Suspense fallback={<LoadingSkeleton />}>
 
-            <App />
+            <AuthProvider>
+  <ProtectedRoute>
+    <App />
+  </ProtectedRoute>
+</AuthProvider>
 
           </Suspense>
 

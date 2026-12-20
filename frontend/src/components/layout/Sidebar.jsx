@@ -1,3 +1,4 @@
+import { useAuth } from "../../context/AuthContext";
 import { useEffect, useRef } from "react";
 
 import {
@@ -109,6 +110,16 @@ function Sidebar({
   setMobileOpen,
 }) {
   const { settings, updateSetting } = useSettings();
+
+  const { user } = useAuth();
+
+const userInitials = (user?.full_name || "User")
+  .trim()
+  .split(/\s+/)
+  .map((name) => name[0])
+  .slice(0, 2)
+  .join("")
+  .toUpperCase();
 
   const collapsed = settings.collapsedSidebar;
 
@@ -336,11 +347,7 @@ function Sidebar({
           >
 
             <div className="w-10 h-10 shrink-0 rounded-full bg-[#E9B65B]/15 flex items-center justify-center text-[#E9B65B] font-bold">
-
-              {settings.name
-                .trim()
-                .charAt(0)
-                .toUpperCase() || "U"}
+{userInitials}
 
             </div>
 
@@ -349,7 +356,7 @@ function Sidebar({
 
                 <h4 className="text-sm font-semibold text-white truncate">
 
-                  {settings.name.trim() || "User"}
+                  {user?.full_name || "User"}
 
                 </h4>
 

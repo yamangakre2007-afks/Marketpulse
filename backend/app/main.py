@@ -1,3 +1,10 @@
+from app.api.browser_session import router as session_router
+from app.api.auth import router as auth_router
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import (
+    request_validation_exception_handler,
+)
 from fastapi import FastAPI
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -44,7 +51,7 @@ app.add_middleware(
 
     allow_credentials=True,
 
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
 
     allow_headers=["*"],
 )
@@ -104,3 +111,29 @@ def health_check():
             timezone.utc
         ).isoformat()
     }
+
+app.include_router(auth_router)
+app.include_router(session_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc):
+
+    if request.url.path.startswith("/api/v1/auth/"):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": [
+                    {
+                        "loc": list(error["loc"]),
+                        "msg": error["msg"],
+                        "type": error["type"]
+                    }
+                    for error in exc.errors()
+                ]
+            }
+        )
+
+    return await request_validation_exception_handler(
+        request, exc
+    )

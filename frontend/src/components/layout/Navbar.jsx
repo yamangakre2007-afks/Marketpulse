@@ -1,3 +1,4 @@
+import UserMenu from "./UserMenu";
 import {
   useState,
   useEffect,
@@ -395,19 +396,7 @@ const {
 
             {/* User Profile */}
 
-            <button
-              onClick={() => setActivePage("Settings")}
-              aria-label="Profile settings"
-              title={settings.name || "User"}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#E9B65B]/15 border border-[#E9B65B]/30 text-[#E9B65B] flex items-center justify-center font-semibold cursor-pointer hover:bg-[#E9B65B]/25 transition-colors"
-            >
-
-              {settings.name
-                .trim()
-                .charAt(0)
-                .toUpperCase() || "U"}
-
-            </button>
+            <UserMenu />
 
           </div>
 
