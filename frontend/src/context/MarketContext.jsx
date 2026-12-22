@@ -1,3 +1,4 @@
+import { pollQuotes } from "../utils/quotePolling";
 import {
   createContext,
   useContext,
@@ -12,7 +13,7 @@ const MarketContext = createContext(null);
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  "http://127.0.0.1:8000/api/v1";
+  "/api/v1";
 
 export function MarketProvider({ children }) {
   const [quotes, setQuotes] = useState([]);
@@ -90,21 +91,10 @@ export function MarketProvider({ children }) {
       }
     }
 
-    // Initial request
-
-    fetchStocks();
-
-    // Refresh every five minutes
-
-    const timer = setInterval(
-      fetchStocks,
-      300000
-    );
-
+    const stopPolling = pollQuotes(fetchStocks);
     return () => {
+      stopPolling();
       controller.abort();
-
-      clearInterval(timer);
     };
   }, [refreshKey]);
 
@@ -166,6 +156,8 @@ export function MarketProvider({ children }) {
         volume: quote.volume,
 
         tradingDate: quote.trading_date,
+        interval: quote.interval,
+        barTime: quote.bar_time,
 
         available: true,
       };
@@ -199,6 +191,8 @@ export function MarketProvider({ children }) {
   );
 }
 
+// Provider and its public hook share one context instance.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useMarket() {
   const context = useContext(MarketContext);
 

@@ -14,7 +14,7 @@ from app.services.stock_service import (
 
 # Cache configuration
 
-CACHE_DURATION = 300
+CACHE_DURATION = 55  # Leave scheduling margin for 60-second polls.
 
 stock_cache = {
     "data": None,
@@ -97,7 +97,7 @@ def get_bulk_stock_data():
         # Fetch multiple companies concurrently
 
         with ThreadPoolExecutor(
-            max_workers=3
+            max_workers=6
         ) as executor:
 
             results = list(
@@ -158,7 +158,7 @@ def get_bulk_stock_data():
 
             "source": "Yahoo Finance",
 
-            "data_type": "Latest available daily prices",
+            "data_type": "Delayed intraday prices with daily fallback",
 
             "real_time_verified": False,
 
@@ -177,8 +177,6 @@ def get_bulk_stock_data():
 
             stock_cache["data"] = response
 
-            stock_cache["timestamp"] = (
-                time.monotonic()
-            )
+            stock_cache["timestamp"] = current_time
 
         return response

@@ -12,7 +12,7 @@ class Settings:
     PROJECT_NAME = "MarketPulse"
     VERSION = "1.0.0"
 
-    DATABASE_URL = os.getenv("DATABASE_URL")
+    DATABASE_URL = (os.getenv("DATABASE_URL") or "").replace("postgresql://", "postgresql+psycopg://", 1).replace("postgres://", "postgresql+psycopg://", 1)
 
     SECRET_KEY = os.getenv("SECRET_KEY")
 

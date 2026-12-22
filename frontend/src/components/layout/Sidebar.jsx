@@ -113,7 +113,7 @@ function Sidebar({
 
   const { user } = useAuth();
 
-const userInitials = (user?.full_name || "User")
+const userInitials = (settings.name.trim() || user?.full_name || "User")
   .trim()
   .split(/\s+/)
   .map((name) => name[0])
@@ -356,7 +356,7 @@ const userInitials = (user?.full_name || "User")
 
                 <h4 className="text-sm font-semibold text-white truncate">
 
-                  {user?.full_name || "User"}
+                  {settings.name.trim() || user?.full_name || "User"}
 
                 </h4>
 

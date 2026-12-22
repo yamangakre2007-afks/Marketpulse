@@ -1,5 +1,4 @@
-import Settings from "./pages/Settings";
-import { useState } from "react";
+import { useState, lazy } from "react";
 
 // Layout Components
 import Sidebar from "./components/layout/Sidebar";
@@ -8,24 +7,40 @@ import Navbar from "./components/layout/Navbar";
 // Dashboard Components
 import MarketOverview from "./components/dashboard/MarketOverview";
 import StockChart from "./components/charts/StockChart";
-import PortfolioSummary from "./components/dashboard/PortfolioSummary";
+import Books, { Reports } from "./pages/Books";
+import { Alerts, Research, News } from "./pages/Tools";
+import { useResource } from "./services/workspace";
 import Watchlist from "./components/dashboard/Watchlist";
 import MarketMovers from "./components/dashboard/MarketMovers";
 import AIInsights from "./components/dashboard/AIInsights";
-import NewsPanel from "./components/dashboard/NewsPanel";
+
 
 // Pages
-import StockExplorer from "./pages/StockExplorer";
-import TechnicalAnalysis from "./pages/TechnicalAnalysis";
-import StockComparison from "./pages/StockComparison";
+
+
+
+
+
 
 // Market Data
 import { stocks } from "./data/marketData";
 
-function App() {
-  const [activePage, setActivePage] = useState("Overview");
+const TechnicalAnalysis = lazy(() => import("./pages/TechnicalAnalysis"));
+const StockComparison = lazy(() => import("./pages/StockComparison"));
+const StockExplorer = lazy(() => import("./pages/StockExplorer"));
+const PersonalWatchlists = lazy(() => import("./pages/PersonalWatchlists"));
+const Settings = lazy(() => import("./pages/Settings"));
 
-  const [selectedStock, setSelectedStock] = useState(stocks[0]);
+function App() {
+  const feed = useResource("/alerts", 60000);
+  const [activePage, setActivePage] =
+    useState("Overview");
+
+  const [selectedStock, setSelectedStock] =
+    useState(stocks[0]);
+
+  const [mobileOpen, setMobileOpen] =
+    useState(false);
 
   // Handle Stock Selection
 
@@ -33,6 +48,8 @@ function App() {
     setSelectedStock(stock);
 
     setActivePage("Overview");
+
+    setMobileOpen(false);
 
     window.scrollTo({
       top: 0,
@@ -44,6 +61,8 @@ function App() {
 
   function handlePageChange(page) {
     setActivePage(page.trim());
+
+    setMobileOpen(false);
 
     window.scrollTo({
       top: 0,
@@ -63,6 +82,7 @@ function App() {
       case "Overview":
         return (
           <>
+
             {/* Market Indices */}
 
             <MarketOverview />
@@ -86,7 +106,7 @@ function App() {
 
               <div className="xl:col-span-3 min-w-0 flex flex-col gap-5">
 
-                <PortfolioSummary />
+                <Books compact open={() => handlePageChange("Portfolio")} />
 
                 <Watchlist
                   onSelectStock={handleStockSelection}
@@ -119,11 +139,10 @@ function App() {
 
             <div className="mt-6">
 
-              <NewsPanel
-                onSelectStock={handleStockSelection}
-              />
+              <News stock={selectedStock} compact key={selectedStock.symbol} />
 
             </div>
+
           </>
         );
 
@@ -157,15 +176,12 @@ function App() {
         );
 
       // ==========================
-      // Watchlist
+      // Personal Watchlists
       // ==========================
 
       case "Watchlist":
         return (
-          <Watchlist
-            onSelectStock={handleStockSelection}
-            selectedStock={selectedStock}
-          />
+          <PersonalWatchlists />
         );
 
       // ==========================
@@ -174,7 +190,7 @@ function App() {
 
       case "Portfolio":
         return (
-          <PortfolioSummary />
+          <Books />
         );
 
       // ==========================
@@ -183,9 +199,7 @@ function App() {
 
       case "News":
         return (
-          <NewsPanel
-            onSelectStock={handleStockSelection}
-          />
+          <News stock={selectedStock} />
         );
 
       // ==========================
@@ -215,54 +229,27 @@ function App() {
 
       case "AI Intelligence":
         return (
-          <AIInsights />
+          <><Research stock={selectedStock}/><AIInsights /></>
         );
 
       // ==========================
-      // Upcoming Features
+      // Settings
       // ==========================
 
-case "Settings":
-  return <Settings />;
-
-case "Paper Trading":
-case "Price Alerts":
-case "Reports":
-
+      case "Settings":
         return (
-          <div className="bg-[#111A27] border border-[#233044] rounded-xl p-10 text-center">
-
-            <span className="inline-block text-xs font-semibold tracking-wider text-[#E9B65B] bg-[#E9B65B]/10 border border-[#E9B65B]/20 rounded-lg px-4 py-2">
-
-              UPCOMING FEATURE
-
-            </span>
-
-            <h2 className="text-2xl font-semibold text-white mt-5">
-
-              {activePage}
-
-            </h2>
-
-            <p className="text-slate-400 mt-3">
-
-              This feature is currently under development.
-
-            </p>
-
-            <button
-              onClick={() => handlePageChange("Overview")}
-              className="mt-6 bg-[#E9B65B] text-[#090E17] font-semibold px-5 py-2.5 rounded-lg hover:bg-[#F2C575] transition-colors cursor-pointer"
-            >
-
-              Back to Dashboard
-
-            </button>
-
-          </div>
+          <Settings />
         );
 
       // ==========================
+      // Trading and tools
+      case "Paper Trading":
+        return <Books key="paper" book="paper" />;
+      case "Price Alerts":
+        return <Alerts feed={feed} />;
+      case "Reports":
+        return <Reports />;
+
       // Unknown Page
       // ==========================
 
@@ -271,18 +258,26 @@ case "Reports":
           <div className="text-center p-10">
 
             <h2 className="text-xl font-semibold">
+
               Page Not Found
+
             </h2>
 
             <p className="text-slate-400 mt-3">
+
               Unknown page: {activePage}
+
             </p>
 
             <button
-              onClick={() => handlePageChange("Overview")}
+              onClick={() =>
+                handlePageChange("Overview")
+              }
               className="mt-5 text-[#E9B65B] cursor-pointer"
             >
+
               Return to Dashboard
+
             </button>
 
           </div>
@@ -302,6 +297,8 @@ case "Reports":
       <Sidebar
         activePage={activePage}
         setActivePage={handlePageChange}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
       />
 
       {/* Main Content */}
@@ -311,8 +308,11 @@ case "Reports":
         {/* Navbar */}
 
         <Navbar
+          setActivePage={handlePageChange}
+          alerts={feed.data || []}
           activePage={activePage}
           onSelectStock={handleStockSelection}
+          setMobileOpen={setMobileOpen}
         />
 
         {/* Active Page */}
@@ -332,7 +332,7 @@ case "Reports":
           </span>
 
           <span>
-            Illustrative market data · Educational purposes only
+            Delayed and illustrative data · Educational purposes only
           </span>
 
           <span>
@@ -348,4 +348,3 @@ case "Reports":
 }
 
 export default App;
-

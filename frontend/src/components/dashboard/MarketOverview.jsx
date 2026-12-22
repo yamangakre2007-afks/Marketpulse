@@ -1,3 +1,4 @@
+import { pollQuotes } from "../../utils/quotePolling";
 import {
   useState,
   useEffect,
@@ -71,7 +72,7 @@ function MarketOverview() {
           setLastUpdated(data.fetched_at);
         }
 
-      } catch (err) {
+      } catch {
         if (controller.signal.aborted) return;
 
         setError(
@@ -87,19 +88,10 @@ function MarketOverview() {
       }
     }
 
-    loadIndices();
-
-    // Refresh every five minutes
-
-    const timer = setInterval(
-      loadIndices,
-      300000
-    );
-
+    const stopPolling = pollQuotes(loadIndices);
     return () => {
+      stopPolling();
       controller.abort();
-
-      clearInterval(timer);
     };
   }, [refreshKey]);
 
@@ -183,7 +175,7 @@ function MarketOverview() {
                 }
               )}
 
-              {" "}· May be delayed
+              {" "}· Checks every 60s · May be delayed
 
             </p>
 

@@ -78,12 +78,7 @@ function Settings() {
     {
       key: "priceAlerts",
       title: "Price Alerts",
-      description: "Preference for future stock price alerts.",
-    },
-    {
-      key: "newsAlerts",
-      title: "Market News",
-      description: "Preference for future financial news alerts.",
+      description: "Show triggered price alerts in the notification menu.",
     },
   ];
 

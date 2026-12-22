@@ -1,3 +1,4 @@
+import os
 import yfinance as yf
 import pandas as pd
 
@@ -64,6 +65,23 @@ def get_yahoo_symbol(symbol):
     )
 
 
+def quote_history(ticker):
+    # Aggregate regular-session bars by exchange-local date for prior close.
+    if os.getenv("INTRADAY", "1") == "1":
+        try:
+            bars = ticker.history(period="5d", interval="1m", prepost=False,
+                                  auto_adjust=False, timeout=8)
+            bars = bars.sort_index().dropna(subset=["Open", "High", "Low", "Close"])
+            daily = bars.groupby(bars.index.normalize()).agg(
+                {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+            if len(daily) >= 2:
+                return daily, "1m", bars.index[-1].isoformat()
+        except Exception:
+            pass  # Daily data may be available when intraday is rate-limited.
+    data = ticker.history(period="5d", interval="1d", auto_adjust=False, timeout=10)
+    return data, "1d", None
+
+
 # Fetch genuine market data
 
 def get_stock_data(symbol):
@@ -74,13 +92,7 @@ def get_stock_data(symbol):
     try:
         ticker = yf.Ticker(yahoo_symbol)
 
-        data = ticker.history(
-            period="5d",
-            interval="1d",
-            auto_adjust=False,
-            timeout=10
-        )
-
+        data, interval, as_of = quote_history(ticker)
     except Exception as error:
         print("Market data error:", error)
 
@@ -175,7 +187,9 @@ def get_stock_data(symbol):
 
         "source": "Yahoo Finance",
 
-        "data_type": "Latest available daily candle",
+        "data_type": "Latest available quote",
+        "interval": interval,
+        "bar_time": as_of,
 
         "real_time_verified": False
     }

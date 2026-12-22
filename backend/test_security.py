@@ -1,3 +1,4 @@
+import secrets
 from app.core.security import (
     hash_password,
     verify_password
@@ -6,7 +7,7 @@ from app.core.security import (
 
 def test_password_security():
 
-    password = "MarketPulseTest@123"
+    password = secrets.token_urlsafe(24)
 
     hashed = hash_password(password)
 

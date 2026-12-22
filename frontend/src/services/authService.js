@@ -1,6 +1,6 @@
 const API_BASE_URL = (
     import.meta.env.VITE_API_BASE_URL ||
-    "http://127.0.0.1:8000/api/v1"
+    "/api/v1"
 ).replace(/\/+$/, "");
 
 
@@ -13,26 +13,31 @@ async function authRequest(endpoint, options = {}) {
         response = await fetch(
             `${API_BASE_URL}/auth${endpoint}`, {
                 ...options,
+
+                credentials: "include",
+
+                cache: "no-store",
+
                 headers: {
                     "Content-Type": "application/json",
+                    "X-MarketPulse": "1",
                     ...options.headers,
                 },
+
                 signal: AbortSignal.timeout(15000),
             }
         );
     } catch (error) {
         if (error.name === "TimeoutError") {
-            throw new Error(
-                "Request timed out. Please try again."
-            );
+            throw new Error("Request timed out. Please try again.", {cause: error});
         }
 
-        throw new Error(
-            "Unable to connect to the MarketPulse server."
-        );
+        throw new Error("Unable to connect to the MarketPulse server.", {cause: error});
     }
 
-    const data = await response.json().catch(() => null);
+    const data = await response
+        .json()
+        .catch(() => null);
 
     if (!response.ok) {
         let message = "Something went wrong.";
@@ -48,6 +53,7 @@ async function authRequest(endpoint, options = {}) {
         }
 
         const error = new Error(message);
+
         error.status = response.status;
 
         throw error;
@@ -70,6 +76,7 @@ export async function registerUser(
 ) {
     return authRequest("/register", {
         method: "POST",
+
         body: JSON.stringify({
             full_name: fullName.trim(),
             email: email.trim().toLowerCase(),
@@ -79,11 +86,12 @@ export async function registerUser(
 }
 
 
-// Login user
+// Login with browser session
 
 export async function loginUser(email, password) {
-    return authRequest("/login", {
+    return authRequest("/session", {
         method: "POST",
+
         body: JSON.stringify({
             email: email.trim().toLowerCase(),
             password,
@@ -92,13 +100,21 @@ export async function loginUser(email, password) {
 }
 
 
-// Get authenticated user
+// Restore authenticated session
 
-export async function getCurrentUser(token) {
-    return authRequest("/me", {
+export async function getCurrentUser() {
+    return authRequest("/session", {
         method: "GET",
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
+    });
+}
+
+
+// Logout and remove session cookie
+
+export async function logoutUser() {
+    return authRequest("/session/logout", {
+        method: "POST",
+
+        body: JSON.stringify({}),
     });
 }

@@ -24,6 +24,7 @@ import ErrorBoundary from "./components/common/ErrorBoundary";
 
 import LoadingSkeleton from "./components/common/LoadingSkeleton";
 
+// eslint-disable-next-line react-refresh/only-export-components
 const App = lazy(() => import("./App.jsx"));
 
 createRoot(document.getElementById("root")).render(
@@ -31,25 +32,17 @@ createRoot(document.getElementById("root")).render(
 
     <ErrorBoundary>
 
-      <SettingsProvider>
-
-        <MarketProvider>
-
-          <Suspense fallback={<LoadingSkeleton />}>
-
-            <AuthProvider>
-  <ProtectedRoute>
-    <App />
-  </ProtectedRoute>
-</AuthProvider>
-
-          </Suspense>
-
-        </MarketProvider>
-
-      </SettingsProvider>
-
+      <AuthProvider>
+        <ProtectedRoute>
+          <SettingsProvider>
+            <MarketProvider>
+              <Suspense fallback={<LoadingSkeleton />}>
+                <App />
+              </Suspense>
+            </MarketProvider>
+          </SettingsProvider>
+        </ProtectedRoute>
+      </AuthProvider>
     </ErrorBoundary>
-
   </StrictMode>
 );

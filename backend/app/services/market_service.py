@@ -51,7 +51,7 @@ MARKET_INDICES = [
 
 # In-memory cache
 
-CACHE_DURATION = 300
+CACHE_DURATION = 55  # Leave scheduling margin for 60-second polls.
 
 market_cache = {
     "data": None,
@@ -233,8 +233,6 @@ def get_market_indices():
         if available_count > 0:
             market_cache["data"] = response
 
-            market_cache["timestamp"] = (
-                time.monotonic()
-            )
+            market_cache["timestamp"] = current_time
 
         return response

@@ -1,476 +1,250 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Star, Plus, X, Search, ArrowDownUp, RefreshCw, AlertTriangle } from "lucide-react";
+import { useMarket } from "../../context/MarketContext";
+import { useSettings } from "../../context/SettingsContext";
+import { watchlists } from "../../services/personalWatchlists";
 
-import {
-  Star,
-  Plus,
-  X,
-  Search,
-  ArrowDownUp,
-  RefreshCw,
-  AlertTriangle,
-} from "lucide-react";
+import { stocks as directory } from "../../data/marketData";
 
-import {
-  useMarket,
-} from "../../context/MarketContext";
+const catalogue = directory.reduce((all, item) => {
+  (all[item.exchange] ||= []).push(item.symbol);
+  return all;
+}, {});
 
-import useWatchlist from "../../hooks/useWatchlist";
+function keyOf(stock) {
+  return stock.exchange + ":" + stock.symbol;
+}
 
-function Watchlist({
-  onSelectStock,
-  selectedStock,
-}) {
-  const {
-    stocks,
-    loading,
-    error,
-    lastUpdated,
-    refreshStocks,
-  } = useMarket();
+function formatPrice(price, currency) {
+  return price.toLocaleString(currency === "INR" ? "en-IN" : "en-US", {
+    style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+}
 
-  const {
-    watchlist,
-    toggleWatchlist,
-  } = useWatchlist();
+export default function Watchlist({ onSelectStock, selectedStock }) {
+  const { stocks = [], loading, error, lastUpdated, refreshStocks } = useMarket();
+  const { settings } = useSettings();
+  const [lists, setLists] = useState([]);
+  const [selected, setSelected] = useState("");
+  const [pending, setPending] = useState(true);
+  const [message, setMessage] = useState("");
+  const [reload, setReload] = useState(0);
+  const [showSearch, setShowSearch] = useState(false);
+  const [search, setSearch] = useState("");
+  const [market, setMarket] = useState("All");
+  const [sort, setSort] = useState("default");
+  const list = lists.find(item => String(item.id) === selected) || lists[0];
+  const saved = list ? list.stocks : [];
 
-  const [showSearch, setShowSearch] =
-    useState(false);
+  useEffect(() => {
+    let active = true;
+    // The API service applies a 15-second timeout.
+    watchlists()
+      .then(rows => {
+        if (!active) return;
+        setLists(rows);
+        setSelected(old => rows.some(row => String(row.id) === old) ? old : "");
+      })
+      .catch(err => {
+        if (active) setMessage(err.message);
+      })
+      .finally(() => {
+        if (active) setPending(false);
+      });
+    return () => { active = false; };
+  }, [reload]);
 
-  const [search, setSearch] =
-    useState("");
-
-  const [market, setMarket] =
-    useState("All");
-
-  const [sortOrder, setSortOrder] =
-    useState("default");
-
-  // Add stock
-
-  function addStock(symbol) {
-    if (!watchlist.includes(symbol)) {
-      toggleWatchlist(symbol);
-    }
-
-    setSearch("");
-    setShowSearch(false);
-    setMarket("All");
+  function refresh() {
+    setMessage("");
+    setPending(true);
+    setReload(n => n + 1);
+    refreshStocks();
   }
 
-  // Search Stocks
+  function resetView() {
+    setMarket("All");
+    setSearch("");
+    setShowSearch(false);
+    setMessage("");
+  }
 
-  const availableStocks = stocks.filter(
-    (stock) =>
-      !watchlist.includes(stock.symbol) &&
-      (
-        stock.symbol
-          .toLowerCase()
-          .includes(search.trim().toLowerCase()) ||
-
-        stock.name
-          .toLowerCase()
-          .includes(search.trim().toLowerCase())
-      )
-  );
-
-  // Watchlist Filtering
-
-  const watchlistStocks = stocks.filter((stock) => {
-    if (!watchlist.includes(stock.symbol)) {
-      return false;
+  async function update(stock, remove = false) {
+    if (pending || !list) return;
+    setPending(true);
+    setMessage("");
+    try {
+      const path = "/" + list.id + "/stocks";
+      const updated = remove
+        ? await watchlists("DELETE", path + "/" + stock.id)
+        : await watchlists("POST", path, {
+            symbol: stock.symbol, exchange: stock.exchange,
+          });
+      // Both endpoints return the complete updated list, including database IDs.
+      setLists(rows => rows.map(row => row.id === updated.id ? updated : row));
+      if (!remove) resetView();
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setPending(false);
     }
+  }
 
-    if (market === "India") {
-      return stock.exchange === "NSE";
-    }
-
-    if (market === "US") {
-      return ["NASDAQ", "NYSE"].includes(
-        stock.exchange
-      );
-    }
-
-    return true;
+  const quotes = new Map(stocks.map(stock => [keyOf(stock), stock]));
+  const existing = new Set(saved.map(keyOf));
+  const query = search.trim().toLowerCase();
+  const options = Object.entries(catalogue).flatMap(([exchange, symbols]) =>
+    symbols.map(symbol => ({ symbol, exchange }))
+  ).filter(stock => {
+    const key = keyOf(stock);
+    const quote = quotes.get(key);
+    const name = quote && quote.name || "";
+    return !existing.has(key) && (key + " " + name).toLowerCase().includes(query);
   });
 
-  // Sort by actual percentage change
+  // Start with saved entries so a missing quote never hides a saved stock.
+  const rows = saved.filter(stock => {
+    if (market === "India") return stock.exchange === "NSE";
+    if (market === "US") return ["NASDAQ", "NYSE"].includes(stock.exchange);
+    return true;
+  }).map(stock => {
+    const quote = quotes.get(keyOf(stock));
+    const available = Boolean(quote && quote.available !== false && Number.isFinite(quote.price));
+    const change = available && Number.isFinite(quote.change) ? quote.change : null;
+    return { stock, quote, available, change };
+  });
 
-  if (sortOrder !== "default") {
-    watchlistStocks.sort((a, b) => {
-      if (!a.available) return b.available ? 1 : 0;
-
-      if (!b.available) return -1;
-
-      return sortOrder === "desc"
-        ? b.change - a.change
-        : a.change - b.change;
+  if (sort !== "default") {
+    rows.sort((a, b) => {
+      if (a.change === null) return b.change === null ? 0 : 1;
+      if (b.change === null) return -1;
+      return sort === "desc" ? b.change - a.change : a.change - b.change;
     });
   }
 
-  // Price Formatting
-
-  function formatPrice(stock) {
-    if (!stock.available) return "—";
-
-    const isIndian = stock.currency === "INR";
-
-    return stock.price.toLocaleString(
-      isIndian ? "en-IN" : "en-US",
-      {
-        style: "currency",
-
-        currency: stock.currency,
-
-        minimumFractionDigits: 2,
-
-        maximumFractionDigits: 2,
-      }
-    );
-  }
+  const light = settings.theme === "light";
+  const panel = light ? "bg-white text-slate-900 border-slate-200" : "bg-[#111A27] text-white border-[#233044]";
+  const muted = light ? "text-slate-600" : "text-slate-400";
+  const hover = light ? "hover:bg-slate-100" : "hover:bg-[#233044]";
+  const accent = light ? "text-amber-800" : "text-[#E9B65B]";
+  const red = light ? "text-red-700" : "text-[#F87171]";
+  const green = light ? "text-emerald-700" : "text-[#35D6B1]";
+  const icon = "rounded p-1 disabled:opacity-40 " + muted + " " + hover;
 
   return (
-    <div className="bg-[#111A27] border border-[#233044] rounded-xl overflow-hidden">
-
-      {/* Header */}
-
-      <div className="flex items-center justify-between p-4 border-b border-[#233044]">
-
-        <div className="flex items-center gap-2">
-
-          <Star
-            size={18}
-            className="text-[#E9B65B]"
-          />
-
-          <h2 className="font-semibold">
-            Watchlist
-          </h2>
-
-          <span className="text-xs text-slate-400 bg-[#233044] px-2 py-1 rounded">
-
-            {watchlist.length}
-
-          </span>
-
-        </div>
-
-        <div className="flex items-center gap-3">
-
-          <button
-            onClick={refreshStocks}
-            disabled={loading}
-            title="Refresh stocks"
-            aria-label="Refresh stocks"
-            className="text-slate-400 hover:text-white cursor-pointer"
-          >
-
-            <RefreshCw
-              size={16}
-              className={loading ? "animate-spin" : ""}
-            />
-
+    <section aria-label="Dashboard watchlist" className={"border rounded-xl overflow-hidden " + panel}>
+      <div className="flex items-center justify-between flex-wrap gap-2 p-4 border-b border-slate-500/20">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Star size={18} className={accent} /> Watchlist
+          <span className={"text-xs bg-slate-500/15 rounded px-2 py-1 " + muted}>{saved.length}</span>
+        </h2>
+        <div className="flex gap-1">
+          <button type="button" className={icon} disabled={pending || loading}
+            onClick={refresh} title="Refresh lists and prices" aria-label="Refresh lists and prices">
+            <RefreshCw size={16} className={pending || loading ? "animate-spin" : ""} />
           </button>
-
-          <button
-            title="Sort by percentage"
-            aria-label="Sort by percentage"
-            onClick={() =>
-              setSortOrder(
-                sortOrder === "desc" ? "asc" : "desc"
-              )
-            }
-            className="text-slate-400 hover:text-white cursor-pointer"
-          >
-
+          <button type="button" className={icon} disabled={!list}
+            title={"Sort by change (" + sort + ")"} aria-label={"Sort by change (" + sort + ")"}
+            onClick={() => setSort(sort === "default" ? "desc" : sort === "desc" ? "asc" : "default")}>
             <ArrowDownUp size={17} />
-
           </button>
-
-          <button
-            aria-label="Add stock"
-            onClick={() =>
-              setShowSearch(!showSearch)
-            }
-            className="text-[#E9B65B] cursor-pointer"
-          >
-
-            {showSearch ? (
-              <X size={19} />
-            ) : (
-              <Plus size={19} />
-            )}
-
+          <button type="button" className={"p-1 disabled:opacity-40 " + accent}
+            disabled={pending || !list} aria-expanded={showSearch}
+            aria-label={showSearch ? "Close search" : "Add stock"}
+            onClick={() => { setSearch(""); setShowSearch(!showSearch); }}>
+            {showSearch ? <X size={19} /> : <Plus size={19} />}
           </button>
-
         </div>
-
       </div>
 
-      {/* Market Filters */}
-
-      <div className="flex gap-2 px-4 py-3">
-
-        {["All", "India", "US"].map((item) => (
-          <button
-            key={item}
-            onClick={() => setMarket(item)}
-            className={`
-              px-3 py-1 rounded text-xs
-              cursor-pointer transition-colors
-
-              ${
-                market === item
-                  ? "bg-[#E9B65B]/15 text-[#E9B65B]"
-                  : "text-slate-400 hover:bg-[#233044]"
-              }
-            `}
-          >
-
-            {item}
-
-          </button>
-        ))}
-
-      </div>
-
-      {/* Add Stock Search */}
-
-      {showSearch && (
-
-        <div className="px-4 pb-4">
-
-          <div className="flex items-center gap-2 bg-[#090E17] border border-[#233044] rounded-lg p-3">
-
-            <Search
-              size={16}
-              className="text-slate-400"
-            />
-
-            <input
-              autoFocus
-              type="text"
-              placeholder="Add stock..."
-              aria-label="Search stocks"
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              className="bg-transparent outline-none text-sm w-full min-w-0"
-            />
-
-          </div>
-
-          <div className="max-h-44 overflow-y-auto mt-2">
-
-            {availableStocks.map((stock) => (
-              <button
-                key={stock.symbol}
-                onClick={() => addStock(stock.symbol)}
-                className="flex items-center justify-between w-full p-3 hover:bg-[#233044] rounded-lg cursor-pointer"
-              >
-
-                <span className="text-sm">
-
-                  {stock.symbol}
-
-                </span>
-
-                <Plus
-                  size={16}
-                  className="text-[#35D6B1]"
-                />
-
-              </button>
-            ))}
-
-            {availableStocks.length === 0 && (
-
-              <p className="text-xs text-slate-500 py-3">
-                No available stocks found.
-              </p>
-
-            )}
-
-          </div>
-
-        </div>
-
+      {message && <p role="alert" className={"p-4 text-xs " + red}>{message}</p>}
+      {pending && <p role="status" className={"px-4 pt-3 text-xs " + muted}>Syncing watchlists…</p>}
+      {!pending && !message && !list && (
+        <p className={"p-4 text-sm " + muted}>Open Watchlist in the sidebar and choose New list to get started.</p>
       )}
 
-      {/* Error Message */}
+      {list && (
+        <>
+          <div className="p-4 pb-3">
+            <select aria-label="Current watchlist" className={"w-full rounded-lg border p-2 text-sm " + panel}
+              disabled={pending} value={list.id}
+              onChange={event => { setSelected(event.target.value); resetView(); }}>
+              {lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <div className="flex items-center gap-2 mt-3">
+              {["All", "India", "US"].map(item => (
+                <button key={item} type="button" aria-pressed={market === item}
+                  className={"px-3 py-1 text-xs rounded " + (market === item ? "bg-[#E9B65B]/15 " + accent : muted + " " + hover)}
+                  onClick={() => setMarket(item)}>{item}</button>
+              ))}
+              {sort !== "default" && <span className={"ml-auto text-xs " + muted}>{sort === "desc" ? "% ↓" : "% ↑"}</span>}
+            </div>
+          </div>
 
-      {error && (
+          {showSearch && (
+            <div className="px-4 pb-3">
+              <label className={"flex items-center gap-2 border rounded-lg p-3 " + panel}>
+                <Search size={16} className={muted} />
+                <input autoFocus aria-label="Search stocks" placeholder="Add stock…" value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  onKeyDown={event => { if (event.key === "Escape") setShowSearch(false); }}
+                  className="min-w-0 w-full bg-transparent text-sm" />
+              </label>
+              <div className="mt-2 max-h-44 overflow-y-auto">
+                {options.map(stock => (
+                  <button key={keyOf(stock)} type="button" disabled={pending}
+                    onClick={() => update(stock)} aria-label={"Add " + stock.symbol}
+                    className={"flex items-center justify-between w-full p-3 text-sm rounded-lg " + hover}>
+                    {stock.symbol} · {stock.exchange} <Plus size={16} className={green} />
+                  </button>
+                ))}
+                {!options.length && <p className={"py-3 text-xs " + muted}>No more matching stocks.</p>}
+              </div>
+            </div>
+          )}
 
-        <div className="flex items-center gap-2 mx-4 mb-3 p-3 bg-[#F87171]/10 rounded-lg">
+          {error && <p role="alert" className={"flex gap-2 items-center p-3 text-xs bg-red-500/10 " + red}>
+            <AlertTriangle size={16} className="shrink-0" />
+            {lastUpdated ? "Refresh failed. Showing previous prices." : "Unable to load market prices."}
+          </p>}
 
-          <AlertTriangle
-            size={16}
-            className="text-[#F87171] shrink-0"
-          />
-
-          <span className="text-xs text-[#F87171]">
-
-            {lastUpdated
-              ? "Refresh failed. Showing previous prices."
-              : "Unable to load market prices."}
-
-          </span>
-
-        </div>
-
+          <div className="max-h-[380px] overflow-y-auto">
+            {rows.map(({ stock, quote, available, change }) => {
+              const active = selectedStock && keyOf(selectedStock) === keyOf(stock);
+              return (
+                <div key={stock.id} className={"flex items-center gap-2 border-t border-slate-500/20 px-4 py-3 " +
+                  (active ? "bg-[#E9B65B]/10" : hover)}>
+                  <button type="button" disabled={!available} onClick={() => onSelectStock(quote)}
+                    aria-label={"Chart " + stock.symbol} aria-pressed={Boolean(active)}
+                    className="flex flex-1 min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="text-left font-semibold">{stock.symbol}
+                      <span className={"block mt-1 text-[10px] font-normal " + muted}>{stock.exchange}</span>
+                    </span>
+                    <span className="text-right font-financial">
+                      {available ? formatPrice(quote.price, stock.currency) :
+                        <span className={"text-xs " + muted}>{loading ? "Loading…" : "Unavailable"}</span>}
+                      {change !== null && <span className={"block mt-1 text-xs " + (change >= 0 ? green : red)}>
+                        {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+                      </span>}
+                    </span>
+                  </button>
+                  <button type="button" disabled={pending} aria-label={"Remove " + stock.symbol}
+                    onClick={() => update(stock, true)} className={"p-1 hover:text-red-500 " + muted}>
+                    <X size={15} />
+                  </button>
+                </div>
+              );
+            })}
+            {!rows.length && <p className={"py-7 px-4 text-center text-sm " + muted}>
+              {saved.length ? "No stocks in this market. Try All." : "Use + to add your first stock."}
+            </p>}
+          </div>
+        </>
       )}
 
-      {/* Watchlist Stocks */}
-
-      <div className="max-h-[380px] overflow-y-auto">
-
-        {watchlistStocks.map((stock) => (
-          <div
-            key={stock.symbol}
-            className={`
-              flex items-center gap-2
-              px-4 py-3
-              border-t border-[#1C293B]
-              transition-colors
-
-              ${
-                selectedStock.symbol === stock.symbol
-                  ? "bg-[#E9B65B]/5"
-                  : "hover:bg-[#162131]"
-              }
-            `}
-          >
-
-            <button
-              onClick={() => onSelectStock(stock)}
-              disabled={!stock.available}
-              className="flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
-            >
-
-              <div className="text-left">
-
-                <p className="text-sm font-semibold">
-
-                  {stock.symbol}
-
-                </p>
-
-                <p className="text-[10px] text-slate-500 mt-1">
-
-                  {stock.exchange}
-
-                </p>
-
-              </div>
-
-              <div className="text-right">
-
-                {stock.available ? (
-                  <>
-
-                    <p className="font-financial text-sm">
-
-                      {formatPrice(stock)}
-
-                    </p>
-
-                    <p
-                      className={`font-financial text-xs mt-1 ${
-                        stock.change >= 0
-                          ? "text-[#35D6B1]"
-                          : "text-[#F87171]"
-                      }`}
-                    >
-
-                      {stock.change >= 0 ? "+" : ""}
-
-                      {stock.change.toFixed(2)}%
-
-                    </p>
-
-                  </>
-                ) : (
-
-                  <span className="text-xs text-slate-500">
-
-                    {loading ? "Loading..." : "Unavailable"}
-
-                  </span>
-
-                )}
-
-              </div>
-
-            </button>
-
-            <button
-              onClick={() =>
-                toggleWatchlist(stock.symbol)
-              }
-              aria-label={`Remove ${stock.symbol}`}
-              className="text-slate-500 hover:text-[#F87171] cursor-pointer p-1"
-            >
-
-              <X size={14} />
-
-            </button>
-
-          </div>
-        ))}
-
-        {watchlistStocks.length === 0 && (
-
-          <div className="text-center py-8">
-
-            <Star
-              size={28}
-              className="mx-auto text-slate-600 mb-3"
-            />
-
-            <p className="text-sm text-slate-400">
-
-              No stocks in this view
-
-            </p>
-
-            <p className="text-xs text-slate-500 mt-2">
-
-              Use + to add stocks
-
-            </p>
-
-          </div>
-
-        )}
-
+      <div className={"border-t border-slate-500/20 px-4 py-3 text-[10px] " + muted}>
+        60s refresh · Prices may be delayed
+        {lastUpdated && <p className="mt-1">Fetched {new Date(lastUpdated).toLocaleTimeString()}</p>}
       </div>
-
-      {/* Data Source */}
-
-      <div className="border-t border-[#233044] px-4 py-3">
-
-        <p className="text-[10px] text-slate-500">
-
-          Yahoo Finance · Daily prices · May be delayed
-
-        </p>
-
-        {lastUpdated && (
-
-          <p className="text-[10px] text-slate-500 mt-1">
-
-            Fetched:{" "}
-
-            {new Date(lastUpdated).toLocaleTimeString()}
-
-          </p>
-
-        )}
-
-      </div>
-
-    </div>
+    </section>
   );
 }
-
-export default Watchlist;

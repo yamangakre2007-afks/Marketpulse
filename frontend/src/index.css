@@ -398,3 +398,37 @@ html[data-theme="light"] .mobile-drawer {
         scroll-behavior: auto !important;
     }
 }
+.desk {display:grid;gap:1rem;min-width:0;grid-template-columns:minmax(0,1fr);font-size:.875rem}
+.desk-card {min-width:0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:clamp(1rem,2vw,1.4rem)}
+.desk h2 {font-weight:650;font-size:1.1rem;letter-spacing:-.02em}
+.desk-head h2 {font-size:1.45rem}
+.desk-row {display:flex;align-items:end;flex-wrap:wrap;gap:.8rem;min-width:0}
+.desk label {display:grid;gap:.4rem;color:var(--muted);font-size:.78rem;max-width:100%}
+.desk :is(select,input,button){border:1px solid var(--border);background:var(--background);padding:.65rem .85rem;min-height:42px;border-radius:8px;font-size:.875rem;color:var(--text);max-width:100%;min-width:0}
+.desk input[type=number]{width:10rem}
+.desk button {cursor:pointer;font-weight:600;background:var(--secondary)}
+.desk button:hover {border-color:var(--accent)}
+.desk button.primary {background:#e9b65b;color:#090e17}
+.desk button:disabled {opacity:.55;cursor:default}
+.desk .hint {font-size:.78rem;color:var(--muted);line-height:1.7}
+.desk-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.8rem;margin:1rem 0}
+.desk-metrics div {border-left:2px solid var(--accent);padding:.5rem .8rem;background:var(--background);border-radius:0 8px 8px 0}
+.desk-metrics strong {display:block;font:600 1rem 'JetBrains Mono',monospace;overflow-wrap:anywhere}
+.desk table {width:100%;white-space:nowrap;text-align:right;font-size:.82rem;font-variant-numeric:tabular-nums}
+.desk :is(th,td){padding:.85rem .6rem;border-bottom:1px solid var(--border)}
+.desk th {font-weight:500;color:var(--muted)}
+.desk :is(th,td):first-child{text-align:left}
+.desk .gain{color:#35d6b1}
+.desk .loss,.desk [role=alert]{color:#f87171}
+html[data-theme=light] .desk .gain{color:#047857}
+html[data-theme=light] .desk :is(.loss,[role=alert]){color:#be123c}
+.desk meter {width:5rem}
+@media print {
+  aside,header,footer,nav,.no-print,.desk button,dialog {display:none!important}
+  #root>div,main,.desk,.desk-card,.desk .overflow-x-auto{display:block!important;overflow:visible!important}
+  *{color:black!important;background:white!important;box-shadow:none!important}
+  .desk table{font-size:9pt;white-space:normal}
+  .desk tr,.desk-metrics{break-inside:avoid}
+  .desk-card{padding:8px;margin:10px 0}
+  @page{size:landscape;margin:12mm}
+}

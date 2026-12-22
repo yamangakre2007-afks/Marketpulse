@@ -1,10 +1,12 @@
+from app.models.portfolio import Trade, Alert
 from logging.config import fileConfig
 
 from alembic import context
 
 from app.core.database import Base, engine
 from app.models.user import User
-
+from app.models.stock import Stock
+from app.models.watchlist import Watchlist, WatchlistItem
 
 config = context.config
 

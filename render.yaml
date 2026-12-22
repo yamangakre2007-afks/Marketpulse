@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: marketpulse
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketpulse-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AI_HOURLY_LIMIT
+        value: "20"
+      - key: ALERT_WORKER
+        value: "1"
+databases:
+  - name: marketpulse-db
+    region: singapore
+    databaseName: marketpulse
+    plan: free
+    ipAllowList: []

@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Search,
+  RefreshCw,
   Star,
   Building2,
   ChartNoAxesCombined,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 
 import {
-  stocks,
+  stocks as directory,
   stockStatistics,
 } from "../data/marketData";
 
@@ -20,20 +21,110 @@ import { generateChartData } from "../data/chartData";
 
 import { sectorMap } from "../utils/marketAnalytics";
 
+import {useMarket} from "../context/MarketContext";
 import StockChart from "../components/charts/StockChart";
 
-import useWatchlist from "../hooks/useWatchlist";
+import { watchlists } from "../services/personalWatchlists";
+
+function stockKey(stock) {
+  return stock.exchange + ":" + stock.symbol;
+}
 
 function StockExplorer({
-  selectedStock,
+  selectedStock: selection,
   setSelectedStock,
 }) {
+  const {availableStocks} = useMarket();
+  const quotes = new Map(availableStocks.map(item=>[item.symbol,item]));
+  const stocks = directory.map(stock=>quotes.get(stock.symbol) || stock);
+  const selectedStock = quotes.get(selection.symbol) || directory.find(s=>s.symbol===selection.symbol) || selection;
   const [search, setSearch] = useState("");
 
   const [market, setMarket] = useState("All");
 
-  const { toggleWatchlist, isWatchlisted } =
-    useWatchlist();
+  const [lists, setLists] = useState([]);
+  const [listId, setListId] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+
+  const current = lists.find(row => String(row.id) === listId) || lists[0];
+  const saved = new Map(
+    current ? current.stocks.map(item => [stockKey(item), item]) : []
+  );
+
+  useEffect(() => {
+    let active = true;
+    watchlists()
+      .then(rows => {
+        if (active) setLists(rows);
+      })
+      .catch(err => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => { active = false; };
+  }, [revision]);
+
+  function reloadLists() {
+    setError("");
+    setNotice("");
+    setBusy(true);
+    setRevision(n => n + 1);
+  }
+
+  async function toggle(stock) {
+    if (!current || busy) return;
+    const item = saved.get(stockKey(stock));
+    const path = "/" + current.id + "/stocks";
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = item
+        ? await watchlists("DELETE", path + "/" + item.id)
+        : await watchlists("POST", path, {
+            symbol: stock.symbol,
+            exchange: stock.exchange,
+          });
+      setLists(rows => rows.map(row => row.id === updated.id ? updated : row));
+      setNotice(stock.symbol + (item ? " removed from " : " added to ") + updated.name + ".");
+    } catch (err) {
+      setError(err.message + " Refresh lists before trying again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function starButton(stock, compact = false) {
+    const included = saved.has(stockKey(stock));
+    const label = current
+      ? (included ? "Remove " : "Add ") + stock.symbol +
+        (included ? " from " : " to ") + current.name
+      : "Choose a watchlist first";
+    return (
+      <button
+        type="button"
+        disabled={busy || !current}
+        onClick={() => toggle(stock)}
+        aria-label={label}
+        title={label}
+        aria-pressed={included}
+        className={"inline-flex items-center justify-center gap-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-default cursor-pointer " +
+          (compact
+            ? "p-2 shrink-0 " + (included ? "text-[#E9B65B]" : "text-slate-400 hover:text-[#E9B65B]")
+            : "px-4 py-2.5 text-sm font-medium " + (included
+              ? "bg-[#E9B65B]/10 text-[#E9B65B] border border-[#E9B65B]/30"
+              : "bg-[#E9B65B] text-[#090E17]"))}
+      >
+        <Star size={17} fill={included ? "currentColor" : "none"} />
+        {!compact && (included ? "Remove from list" : "Add to watchlist")}
+      </button>
+    );
+  }
 
   const filteredStocks = stocks.filter((stock) => {
     const searchMatch =
@@ -54,9 +145,7 @@ function StockExplorer({
     return searchMatch && marketMatch;
   });
 
-  const chartData = useMemo(() => {
-    return generateChartData(selectedStock);
-  }, [selectedStock]);
+  const chartData = generateChartData(selectedStock);
 
   const latestCandle = chartData[chartData.length - 1];
 
@@ -84,13 +173,14 @@ function StockExplorer({
           (latestCandle.high - latestCandle.low)) *
         100;
 
-  const sector =
+  const sectorEntry =
     Object.entries(sectorMap).find(([, symbols]) =>
       symbols.includes(selectedStock.symbol)
-    )?.[0] || "Other";
+    );
+  const sector = sectorEntry ? sectorEntry[0] : "Other";
 
   const statistics =
-    stockStatistics[selectedStock.symbol];
+    stockStatistics[selectedStock.symbol] || {};
 
   const isPositive = selectedStock.change >= 0;
 
@@ -135,11 +225,11 @@ function StockExplorer({
     },
     {
       title: "Market Cap",
-      value: statistics.marketCap,
+      value: statistics.marketCap || '—',
     },
     {
       title: "Volume",
-      value: `${statistics.volume}M`,
+      value: statistics.volume == null ? "—" : statistics.volume + "M",
     },
   ];
 
@@ -155,9 +245,44 @@ function StockExplorer({
         </h1>
 
         <p className="text-sm text-slate-400 mt-2">
-          Discover and analyse Indian and US equities.
+          Quotes may be delayed. DEMO marks illustrative fallback prices. Statistics and ranges are illustrative.
         </p>
 
+      </div>
+
+      <div className="rounded-xl border border-[#233044] bg-[#111A27] p-4">
+        <div className="flex items-center flex-wrap gap-3">
+          <label htmlFor="explorer-list" className="flex items-center gap-2 text-sm font-semibold">
+            <Star size={16} className="text-[#E9B65B]" /> Watchlist
+          </label>
+          <select
+            id="explorer-list"
+            value={current ? String(current.id) : ""}
+            disabled={busy || !current}
+            onChange={event => {
+              setListId(event.target.value);
+              setNotice("");
+              setError("");
+            }}
+            className="min-w-0 max-w-full flex-1 sm:flex-none sm:w-60 text-sm rounded-lg bg-[#090E17] border border-[#233044] px-3 py-2"
+          >
+            {!current && <option value="">{busy ? "Loading…" : "No list selected"}</option>}
+            {lists.map(row => (
+              <option key={row.id} value={row.id}>{row.name} ({row.stocks.length})</option>
+            ))}
+          </select>
+          <button type="button" disabled={busy} onClick={reloadLists}
+            aria-label="Refresh lists" title="Refresh lists"
+            className="p-2 text-slate-400 hover:text-white">
+            <RefreshCw size={16} className={busy ? "animate-spin" : ""} />
+          </button>
+          <span role="status" className="text-xs text-slate-400 break-words min-w-0">
+            {busy ? "Syncing…" : notice || (current
+              ? "Gold stars show stocks saved in this list."
+              : !error && "Open Watchlist in the sidebar and choose New list to get started.")}
+          </span>
+        </div>
+        {error && <p role="alert" className="mt-2 text-sm text-[#F87171]">{error}</p>}
       </div>
 
       {/* Main Layout */}
@@ -239,59 +364,30 @@ function StockExplorer({
             <div className="max-h-[650px] overflow-y-auto">
 
               {filteredStocks.map((stock) => (
-                <button
-                  key={stock.symbol}
-                  onClick={() => setSelectedStock(stock)}
-                  className={`
-                    w-full flex items-center
-                    justify-between gap-2
-                    p-4 border-b border-[#1C293B]
-                    cursor-pointer transition-colors
-
-                    ${
-                      selectedStock.symbol === stock.symbol
-                        ? "bg-[#E9B65B]/10"
-                        : "hover:bg-[#162131]"
-                    }
-                  `}
+                <div
+                  key={stockKey(stock)}
+                  className={"flex items-center pr-2 border-b border-[#1C293B] " +
+                    (stockKey(selectedStock) === stockKey(stock)
+                      ? "bg-[#E9B65B]/10" : "hover:bg-[#162131]")}
                 >
-
-                  <div className="text-left min-w-0">
-
-                    <p className="text-sm font-semibold">
-                      {stock.symbol}
-                    </p>
-
-                    <p className="text-xs text-slate-500 mt-1 truncate">
-                      {stock.name}
-                    </p>
-
-                  </div>
-
-                  <div className="text-right shrink-0">
-
-                    <p className="font-financial text-xs">
-
-                      {stock.exchange === "NSE" ? "₹" : "$"}
-
-                      {stock.price.toFixed(2)}
-
-                    </p>
-
-                    <p
-                      className={`text-xs font-financial mt-1 ${
-                        stock.change >= 0
-                          ? "text-[#35D6B1]"
-                          : "text-[#F87171]"
-                      }`}
-                    >
-                      {stock.change >= 0 ? "+" : ""}
-                      {stock.change.toFixed(2)}%
-                    </p>
-
-                  </div>
-
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStock(stock)}
+                    className="min-w-0 flex-1 flex items-center justify-between gap-2 pl-4 py-4 pr-1 cursor-pointer"
+                  >
+                    <span className="text-left min-w-0">
+                      <span className="block text-sm font-semibold">{stock.symbol}{!quotes.has(stock.symbol) && " · DEMO"}</span>
+                      <span className="block text-xs text-slate-500 mt-1 truncate">{stock.name}</span>
+                    </span>
+                    <span className="text-right shrink-0 font-financial text-xs">
+                      {stock.exchange === "NSE" ? "₹" : "$"}{stock.price.toFixed(2)}
+                      <span className={"block mt-1 " + (stock.change >= 0 ? "text-[#35D6B1]" : "text-[#F87171]")}>
+                        {stock.change >= 0 ? "+" : ""}{stock.change.toFixed(2)}%
+                      </span>
+                    </span>
+                  </button>
+                  {starButton(stock, true)}
+                </div>
               ))}
 
               {filteredStocks.length === 0 && (
@@ -327,7 +423,7 @@ function StockExplorer({
                 <div>
 
                   <h2 className="text-xl font-semibold">
-                    {selectedStock.name}
+                    {selectedStock.name} · {selectedStock.available ? (selectedStock.interval === "1m" ? "1m · delayed" : "Daily") + " · " + selectedStock.tradingDate : "DEMO"}
                   </h2>
 
                   <div className="flex flex-wrap items-center gap-3 mt-2">
@@ -358,41 +454,10 @@ function StockExplorer({
 
               </div>
 
-              {/* Watchlist Button */}
-
-              <button
-                onClick={() =>
-                  toggleWatchlist(selectedStock.symbol)
-                }
-                aria-pressed={isWatchlisted(selectedStock.symbol)}
-                className={`
-                  flex items-center gap-2
-                  px-4 py-2.5 rounded-lg
-                  text-sm font-medium
-                  cursor-pointer transition-colors
-
-                  ${
-                    isWatchlisted(selectedStock.symbol)
-                      ? "bg-[#E9B65B]/10 text-[#E9B65B] border border-[#E9B65B]/30"
-                      : "bg-[#E9B65B] text-[#090E17]"
-                  }
-                `}
-              >
-
-                <Star
-                  size={17}
-                  fill={
-                    isWatchlisted(selectedStock.symbol)
-                      ? "currentColor"
-                      : "none"
-                  }
-                />
-
-                {isWatchlisted(selectedStock.symbol)
-                  ? "In Watchlist"
-                  : "Add to Watchlist"}
-
-              </button>
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                {current && <span className="text-xs text-slate-400 truncate max-w-40" title={current.name}>{current.name}</span>}
+                {starButton(selectedStock)}
+              </div>
 
             </div>
 

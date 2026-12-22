@@ -1,3 +1,4 @@
+import { useAuth } from "./AuthContext";
 import {
   createContext,
   useContext,
@@ -8,7 +9,7 @@ import {
 const SettingsContext = createContext(null);
 
 const defaultSettings = {
-  name: "Yaman Gakre",
+  name: "",
   theme: "dark",
   currency: "INR",
   defaultMarket: "All",
@@ -20,10 +21,12 @@ const defaultSettings = {
 };
 
 export function SettingsProvider({ children }) {
+  const { user } = useAuth();
+  const storageKey = "marketpulse-settings:" + user.id;
   const [settings, setSettings] = useState(() => {
     try {
       const savedSettings = localStorage.getItem(
-        "marketpulse-settings"
+        storageKey
       );
 
       if (savedSettings) {
@@ -33,9 +36,9 @@ export function SettingsProvider({ children }) {
         };
       }
 
-      return defaultSettings;
+      return { ...defaultSettings, name: user.full_name };
     } catch {
-      return defaultSettings;
+      return { ...defaultSettings, name: user.full_name };
     }
   });
 
@@ -54,15 +57,15 @@ export function SettingsProvider({ children }) {
 
     try {
       localStorage.setItem(
-        "marketpulse-settings",
+        storageKey,
         JSON.stringify(settings)
       );
 
-      setSaveError(false);
+      queueMicrotask(() => setSaveError(false));
     } catch {
-      setSaveError(true);
+      queueMicrotask(() => setSaveError(true));
     }
-  }, [settings]);
+  }, [settings, storageKey]);
 
   function updateSetting(key, value) {
     setSettings((previous) => ({
@@ -72,7 +75,7 @@ export function SettingsProvider({ children }) {
   }
 
   function resetSettings() {
-    setSettings({ ...defaultSettings });
+    setSettings({ ...defaultSettings, name: user.full_name });
   }
 
   return (
@@ -89,6 +92,8 @@ export function SettingsProvider({ children }) {
   );
 }
 
+// Provider and its public hook share one context instance.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSettings() {
   const context = useContext(SettingsContext);
 

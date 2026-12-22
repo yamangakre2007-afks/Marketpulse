@@ -112,7 +112,7 @@ if (activeTab === "Active") {
   ? "UPDATING"
   : error
   ? "REFRESH FAILED"
-  : "DAILY DATA"}
+  : "DELAYED"}
           </span>
 
         </div>

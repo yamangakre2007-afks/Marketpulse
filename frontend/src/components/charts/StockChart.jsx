@@ -1,3 +1,4 @@
+import { useMarket } from "../../context/MarketContext";
 import {
   useState,
   useEffect,
@@ -85,6 +86,8 @@ const chartThemes = {
 };
 
 function StockChart({ stock }) {
+  const { availableStocks, error: quoteError } = useMarket();
+  const quote = availableStocks.find(row => row.symbol === stock.symbol);
   const { settings } = useSettings();
 
   const theme =
@@ -463,7 +466,7 @@ function StockChart({ stock }) {
   const currentCandle =
     hoverData || latestCandle;
 
-  const dailyChange =
+  const dailyChange = quote ? quote.change :
     latestCandle && previousCandle &&
     previousCandle.close > 0
       ? (
@@ -478,7 +481,7 @@ function StockChart({ stock }) {
 
   function formatPrice(value) {
     const isIndian =
-      history && history.currency === "INR";
+      (quote?.currency || history?.currency) === "INR";
 
     return value.toLocaleString(
       isIndian ? "en-IN" : "en-US",
@@ -569,15 +572,21 @@ function StockChart({ stock }) {
 
             </p>
 
-            {/* Genuine Price */}
+            <p className="mt-2 text-xs text-slate-400">
+              {quote ? <>
+                {quoteError ? "Last saved quote" : "Delayed quote"} · {quote.barTime
+                  ? new Date(quote.barTime).toLocaleString()
+                  : "Daily close · " + quote.tradingDate} · 60s refresh
+              </> : "Historical close"}
+            </p>
 
-            {latestCandle && !loading && (
+            {(quote || (latestCandle && !loading)) && (
 
               <div className="flex flex-wrap items-center gap-3 mt-3">
 
                 <h1 className="text-2xl md:text-3xl font-semibold font-financial">
 
-                  {formatPrice(latestCandle.close)}
+                  {formatPrice(quote ? quote.price : latestCandle.close)}
 
                 </h1>
 

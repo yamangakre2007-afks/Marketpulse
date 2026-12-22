@@ -1,3 +1,10 @@
+from app.api.portfolio import router as portfolio_router
+from app.api.research import router as research_router
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+import os
+from app.services.alerts import lifespan
+from app.api.watchlist import router as watchlist_router
 from app.api.browser_session import router as session_router
 from app.api.auth import router as auth_router
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +28,7 @@ from app.api.markets import router as markets_router
 # Application Configuration
 
 app = FastAPI(
+    lifespan=lifespan,
     title="MarketPulse API",
 
     description=(
@@ -28,7 +36,7 @@ app = FastAPI(
         "Intelligence Platform"
     ),
 
-    version="1.3.0"
+    version="2.0.0"
 )
 
 
@@ -43,6 +51,7 @@ origins = [
 
 
 # CORS Configuration
+origins.extend(url.strip() for url in os.getenv("FRONTEND_ORIGINS", "").split(",") if url.strip())
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,8 +62,19 @@ app.add_middleware(
 
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
 
-    allow_headers=["*"],
+    allow_headers=["Content-Type","Authorization","X-MarketPulse"],
 )
+
+
+@app.middleware("http")
+async def response_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    if request.url.path.startswith("/api/v1/auth"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # Register API Routers
@@ -68,7 +88,7 @@ app.include_router(markets_router)
 
 # Home Endpoint
 
-@app.get("/", tags=["General"])
+@app.get("/api/v1", tags=["General"])
 def home():
 
     return {
@@ -76,7 +96,7 @@ def home():
 
         "message": "MarketPulse Backend is Running",
 
-        "version": "1.3.0",
+        "version": "2.0.0",
 
         "developer": "Yaman Gakre",
 
@@ -114,6 +134,7 @@ def health_check():
 
 app.include_router(auth_router)
 app.include_router(session_router)
+app.include_router(watchlist_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -137,3 +158,13 @@ async def validation_error_handler(request, exc):
     return await request_validation_exception_handler(
         request, exc
     )
+
+
+
+app.include_router(portfolio_router)
+app.include_router(research_router)
+
+# Static build is optional during Vite development.
+static = Path(__file__).resolve().parents[1] / "public"
+if (static / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=static, html=True), name="site")

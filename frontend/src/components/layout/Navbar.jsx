@@ -23,6 +23,7 @@ import MarketClock from "../common/MarketClock";
 
 function Navbar({
   activePage,
+  alerts = [],
   onSelectStock,
   setMobileOpen,
   setActivePage,
@@ -254,7 +255,7 @@ const {
 
             <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider bg-[#E9B65B]/10 border border-[#E9B65B]/25 text-[#E9B65B] px-2 sm:px-3 py-1.5 rounded-md whitespace-nowrap">
 
-              DEMO
+              MIXED
 
               <span className="hidden sm:inline">
 
@@ -266,7 +267,7 @@ const {
 
             {/* Notifications */}
 
-            {settings.notifications && (
+            {settings.notifications && settings.priceAlerts && (
 
               <div
                 ref={notificationRef}
@@ -286,112 +287,24 @@ const {
 
                   <Bell size={20} />
 
-                  <span className="absolute top-0 right-0 w-2 h-2 bg-[#E9B65B] rounded-full" />
+                  {alerts.some(a=>a.fired&&!a.seen) && <span className="absolute top-0 right-0 w-2 h-2 bg-[#E9B65B] rounded-full" />}
 
                 </button>
 
-                {/* Notification Dropdown */}
-
                 {showNotifications && (
-
-                  <div className="absolute -right-10 sm:right-0 top-12 w-72 max-w-[85vw] bg-[#111A27] border border-[#233044] rounded-xl shadow-xl overflow-hidden">
-
-                    <div className="flex justify-between items-center p-4 border-b border-[#233044]">
-
-                      <h3 className="font-semibold text-sm">
-
-                        Notifications
-
-                      </h3>
-
-                      <button
-                        onClick={() =>
-                          setShowNotifications(false)
-                        }
-                        aria-label="Close notifications"
-                        className="text-slate-400 hover:text-white cursor-pointer"
-                      >
-
-                        <X size={17} />
-
-                      </button>
-
-                    </div>
-
-                    <div className="p-4">
-
-                      <div className="flex items-start gap-3">
-
-                        <div className="w-2 h-2 mt-2 bg-[#35D6B1] rounded-full shrink-0" />
-
-                        <div>
-
-                          <p className="text-sm font-medium">
-
-                            Welcome to MarketPulse
-
-                          </p>
-
-                          <p className="text-xs text-slate-400 mt-2 leading-5">
-
-                            Your financial analytics
-                            workspace is ready.
-
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-                    <div className="p-4 border-t border-[#233044]">
-
-                      <div className="flex items-start gap-3">
-
-                        <div className="w-2 h-2 mt-2 bg-[#E9B65B] rounded-full shrink-0" />
-
-                        <div>
-
-                          <p className="text-sm font-medium">
-
-                            Demo Mode Active
-
-                          </p>
-
-                          <p className="text-xs text-slate-400 mt-2 leading-5">
-
-                            Stock prices and financial
-                            data are illustrative.
-
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-                    {/* Notification Settings */}
-
-                    <button
-                      onClick={() => {
-                        setShowNotifications(false);
-                        setActivePage("Settings");
-                      }}
-                      className="w-full py-3 text-xs text-[#E9B65B] border-t border-[#233044] hover:bg-[#162131] cursor-pointer"
-                    >
-
-                      Notification Settings
-
-                    </button>
-
+                  <div className="absolute right-0 top-10 z-50 w-72 max-w-[72vw] bg-[#111A27] border border-[#233044] rounded-xl shadow-xl p-4">
+                    <h3 className="font-semibold mb-2">Price notifications</h3>
+                    {alerts.filter(a=>a.fired&&!a.seen).slice(0,5).map(a=>(
+                      <p className="py-2 text-sm" key={a.id}>{a.symbol} · {a.currency} {a.price}</p>
+                    ))}
+                    {!alerts.some(a=>a.fired&&!a.seen)&&<p className="text-sm text-slate-400">No unread alerts</p>}
+                    <button className="mt-3 text-sm text-[#E9B65B]" onClick={()=>{
+                      setShowNotifications(false);
+                      setActivePage("Price Alerts");
+                    }}>Manage alerts →</button>
                   </div>
-
                 )}
-
               </div>
-
             )}
 
             {/* User Profile */}

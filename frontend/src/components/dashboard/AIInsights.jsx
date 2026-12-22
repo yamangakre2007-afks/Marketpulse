@@ -16,15 +16,18 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-import { stocks } from "../../data/marketData";
+import {useMarket} from "../../context/MarketContext";
 
 import {
   calculateMarketAnalytics,
 } from "../../utils/marketAnalytics";
 
-const analytics = calculateMarketAnalytics(stocks);
+
 
 function AIInsights() {
+  const {availableStocks:stocks} = useMarket();
+  if (!stocks.length) return <div className="desk-card">Market breadth requires available quotes.</div>;
+  const analytics = calculateMarketAnalytics(stocks);
   const {
     advancing,
     declining,
@@ -76,7 +79,7 @@ function AIInsights() {
           <div>
 
             <h2 className="text-lg font-semibold">
-              AI Market Intelligence
+              Market breadth
             </h2>
 
             <p className="text-xs text-slate-500 mt-1">
@@ -91,7 +94,7 @@ function AIInsights() {
 
           <Sparkles size={14} />
 
-          DEMO INSIGHTS
+          DELAYED
 
         </span>
 
@@ -370,7 +373,7 @@ function AIInsights() {
               </div>
 
               <span className="text-sm font-financial text-[#35D6B1]">
-                +{topGainer.change.toFixed(2)}%
+                {topGainer.change > 0 ? "+" : ""}{topGainer.change.toFixed(2)}%
               </span>
 
             </div>
@@ -446,7 +449,7 @@ function AIInsights() {
       <div className="px-5 py-3 border-t border-[#233044]">
 
         <p className="text-[11px] text-slate-500">
-          Calculated using illustrative market data.
+          Delayed quote snapshot. Volatility uses illustrative historical data.
           AI integration coming in Phase 6.
           Educational purposes only.
         </p>
