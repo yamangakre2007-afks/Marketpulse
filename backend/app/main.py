@@ -1,3 +1,4 @@
+from app.api.admin import router as admin_router
 from app.api.portfolio import router as portfolio_router
 from app.api.research import router as research_router
 from fastapi.staticfiles import StaticFiles
@@ -133,6 +134,7 @@ def health_check():
     }
 
 app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(session_router)
 app.include_router(watchlist_router)
 

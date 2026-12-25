@@ -1,3 +1,4 @@
+from app.core.activity import record
 from app.core.dependencies import get_current_user
 from fastapi import (
     APIRouter,
@@ -132,8 +133,10 @@ def login_user(
         )
 
     access_token = create_access_token(
-        user_id=user.id
+        user_id=user.id, version=user.session_version
     )
+    record(db, "login", user.id)
+    db.commit()
 
     return {
         "access_token": access_token,

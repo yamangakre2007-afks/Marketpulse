@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 
 import {
   Activity,
+  ShieldCheck,
   LayoutDashboard,
   ChartCandlestick,
   Search,
@@ -95,6 +96,9 @@ const menuSections = [
   {
     title: "SYSTEM",
     items: [
+      {
+        name: "Admin", icon: ShieldCheck,
+      },
       {
         name: "Settings",
         icon: Settings,
@@ -276,6 +280,7 @@ const userInitials = (settings.name.trim() || user?.full_name || "User")
               <div className="space-y-1">
 
                 {section.items.map((item) => {
+                  if (item.name === "Admin" && !user?.is_admin) return null;
                   const Icon = item.icon;
 
                   const active =

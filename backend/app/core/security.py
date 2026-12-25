@@ -40,7 +40,7 @@ def verify_password(
 
 def create_access_token(
     user_id: int,
-    expires_delta: Optional[timedelta] = None
+    expires_delta: Optional[timedelta] = None, *, version: int = 0
 ) -> str:
 
     now = datetime.now(timezone.utc)
@@ -51,7 +51,7 @@ def create_access_token(
         )
 
     payload = {
-        "sub": str(user_id),
+        "sub": str(user_id), "version": version,
         "iat": now,
         "exp": now + expires_delta,
         "type": "access",
@@ -66,7 +66,7 @@ def create_access_token(
 
 # JWT token verification
 
-def verify_access_token(token: str) -> Optional[int]:
+def token_identity(token: str):
 
     try:
         payload = jwt.decode(
@@ -86,7 +86,11 @@ def verify_access_token(token: str) -> Optional[int]:
         if user_id <= 0:
             return None
 
-        return user_id
+        return user_id, payload.get("version", 0)
 
     except (jwt.InvalidTokenError, ValueError, TypeError):
         return None
+
+def verify_access_token(token: str) -> Optional[int]:
+    identity = token_identity(token)
+    return identity[0] if identity else None

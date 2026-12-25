@@ -30,8 +30,8 @@ def main():
             raise SystemExit("Expected the local marketpulse database. See README.md for a custom database.")
         current = c.scalar(text("select version_num from alembic_version")) if c.scalar(
             text("select to_regclass('public.alembic_version')")) else None
-    if current != "b203ac4c3129":
-        if current not in (None, "aa1ac26e6959", "59d8168761b8"):
+    if current != "d034bb12ea91":
+        if current not in (None, "b203ac4c3129", "aa1ac26e6959", "59d8168761b8"):
             raise SystemExit("Unrecognised migration revision. Database left unchanged.")
         directory = Path.home() / "MarketPulse-backups"
         directory.mkdir(mode=0o700, exist_ok=True)
