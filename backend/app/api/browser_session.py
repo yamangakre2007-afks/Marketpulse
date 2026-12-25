@@ -1,4 +1,5 @@
 from time import time
+from app.core.activity import is_admin
 
 import jwt
 
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import login_user
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import verify_access_token
+from app.core.security import token_identity
 from app.models.user import User
 from app.schemas.user import UserLogin, UserResponse
 
@@ -47,6 +48,7 @@ router = APIRouter(
 
 class BrowserSession(UserResponse):
     expires_at: int
+    is_admin: bool
 
 
 def session_info(user: User, token: str):
@@ -64,6 +66,7 @@ def session_info(user: User, token: str):
 
     return BrowserSession(
         **profile.model_dump(),
+        is_admin=is_admin(user),
         expires_at=claims["exp"]
     )
 
@@ -126,16 +129,16 @@ def restore_session(
     token = request.cookies.get(COOKIE)
 
     user_id = (
-        verify_access_token(token)
+        token_identity(token)
         if token else None
     )
 
     user = (
-        db.get(User, user_id)
+        db.get(User, user_id[0])
         if user_id else None
     )
 
-    if user is None or not user.is_active:
+    if user is None or user.session_version != user_id[1] or not user.is_active:
         raise HTTPException(
             status_code=401,
             detail="Sign in again"

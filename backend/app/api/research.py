@@ -1,4 +1,6 @@
 from collections import deque
+from app.core.activity import record
+from app.core.database import get_db
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 from curl_cffi import requests
@@ -91,7 +93,7 @@ def research_status(user=Depends(restore_session)):
 
 
 @router.post("/research")
-def research(data: Question, user=Depends(restore_session)):
+def research(data: Question, user=Depends(restore_session), db=Depends(get_db)):
     key = os.getenv("AI_API_KEY")
     model = os.getenv("AI_MODEL")
     if not key or not model:
@@ -120,6 +122,11 @@ def research(data: Question, user=Depends(restore_session)):
         answer = res.json()["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError()
-        return {"answer": answer}
     except Exception as exc:
+        record(db, "failed", user.id)
+        db.commit()
         raise HTTPException(502, "AI provider unavailable. Check server configuration or quota.") from exc
+
+    record(db, "answer", user.id)
+    db.commit()
+    return {"answer": answer}

@@ -1,3 +1,4 @@
+import { useAuth } from "./context/AuthContext";
 import { useState, lazy } from "react";
 
 // Layout Components
@@ -31,7 +32,9 @@ const StockExplorer = lazy(() => import("./pages/StockExplorer"));
 const PersonalWatchlists = lazy(() => import("./pages/PersonalWatchlists"));
 const Settings = lazy(() => import("./pages/Settings"));
 
+const Admin = lazy(() => import("./pages/Admin"));
 function App() {
+  const { user } = useAuth();
   const feed = useResource("/alerts", 60000);
   const [activePage, setActivePage] =
     useState("Overview");
@@ -79,6 +82,7 @@ function App() {
       // Overview
       // ==========================
 
+      case "Admin": return user?.is_admin ? <Admin owner={user} /> : null;
       case "Overview":
         return (
           <>

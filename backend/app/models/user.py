@@ -13,6 +13,8 @@ class User(Base):
         primary_key=True
     )
 
+    session_version: Mapped[int] = mapped_column(server_default="0", nullable=False)
+
     full_name: Mapped[str] = mapped_column(
         String(100),
         nullable=False

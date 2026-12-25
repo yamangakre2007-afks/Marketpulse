@@ -132,3 +132,58 @@ def test_research_configuration_and_limit(monkeypatch):
     assert c.get(root+"/research/status").json() == {"configured": True}
     monkeypatch.setenv("AI_HOURLY_LIMIT", "0")
     assert c.post(root+"/research",json={"symbol":"AAPL","question":"Explain change"}).status_code == 429
+
+
+def test_admin(monkeypatch):
+    a,b=client(),client()
+    info=a.get(root).json()
+    victim=b.get(root).json()
+    path=root+"/admin"
+    route=path+"/users/"+str(victim["id"])
+    assert a.get(path+"/overview").status_code==403
+    monkeypatch.setenv("ADMIN_EMAIL",info["email"])
+    monkeypatch.setenv("ADMIN_USER_ID",str(victim["id"]))
+    assert a.get(path+"/users").status_code==403
+    assert b.patch(route,json={"active":False}).status_code==403
+    monkeypatch.setenv("ADMIN_USER_ID",str(info["id"]))
+    assert a.get(root).json()["is_admin"]
+    assert a.get(path+"/users",headers={"X-MarketPulse":"0"}).status_code==403
+    users=a.get(path+"/users",params={"q":victim["email"]})
+    assert users.json()["total"]==1 and "password" not in users.text
+    assert "no-store" in users.headers["cache-control"]
+    assert a.patch(path+"/users/"+str(info["id"]),json={"active":False}).status_code==409
+    assert a.patch(route,json={"active":False}).is_success
+    assert b.get(root+"/watchlists").status_code==401
+    assert a.patch(route,json={"active":True}).is_success
+    assert b.get(root).status_code==401
+    result=a.get(path+"/overview").json()
+    assert len(result["days"])==7 and result["changes"][0]["kind"]=="activated"
+    assert result["days"][-1]["logins"]>=2
+    a.post(root+"/logout")
+    assert a.get(path+"/overview").status_code==401
+
+
+def test_admin_ai_counts(monkeypatch):
+    a=client()
+    info=a.get(root).json()
+    monkeypatch.setenv("ADMIN_EMAIL",info["email"])
+    monkeypatch.setenv("ADMIN_USER_ID",str(info["id"]))
+    monkeypatch.setenv("AI_API_KEY","test-only")
+    monkeypatch.setenv("AI_MODEL","demo")
+    monkeypatch.setattr(research,"get_stock_data",lambda s: {"symbol":s})
+    import httpx
+    def reply(url, **kwargs):
+        return httpx.Response(200,request=httpx.Request("POST",url),
+                              json={"choices":[{"message":{"content":"test reply"}}]})
+    monkeypatch.setattr(research.httpx,"post",reply)
+    def today():
+        return a.get(root+"/admin/overview").json()["days"][-1]
+    initial=today()
+    data={"symbol":"AAPL","question":"test question"}
+    assert a.post(root+"/research",json=data).is_success
+    assert today()["answers"]==initial["answers"]+1
+    monkeypatch.setattr(research,"last_call",{})
+    monkeypatch.setattr(research.httpx,"post",lambda *args,**kwargs: None)
+    assert a.post(root+"/research",json=data).status_code==502
+    assert today()["failures"]==initial["failures"]+1
+    assert "test question" not in a.get(root+"/admin/overview").text

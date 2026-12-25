@@ -10,7 +10,7 @@ from fastapi.security import (
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import verify_access_token
+from app.core.security import token_identity
 from app.models.user import User
 
 
@@ -35,14 +35,14 @@ def get_current_user(
 
     token = credentials.credentials
 
-    user_id = verify_access_token(token)
+    user_id = token_identity(token)
 
     if user_id is None:
         raise credentials_exception
 
-    user = db.get(User, user_id)
+    user = db.get(User, user_id[0])
 
-    if user is None:
+    if user is None or user.session_version != user_id[1]:
         raise credentials_exception
 
     if not user.is_active:
